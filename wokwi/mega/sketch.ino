@@ -24,6 +24,8 @@ PostureState  postureState         = POSTURE_UNKNOWN;
 SeatState     seatState            = SEAT_AVAILABLE;
 UseMode       useMode              = MODE_LAPTOP;
 bool          isPersonPresent      = false;
+bool          isWeightOnSeat       = false;
+bool          isBodyNear           = false;
 bool          isAway               = false;
 float         neckAngleDeg         = 0.0;
 bool          neckBad              = false;
@@ -32,6 +34,7 @@ float         loadLeftG            = 0.0;
 float         loadRightG           = 0.0;
 float         ultrasonicDistanceCm = 0.0;
 bool          irDetected           = false;
+bool          backBad              = false;
 unsigned long focusTimeSec         = 0;
 unsigned long awayRemainSec        = 0;
 unsigned long seatRemainSec        = 0;
@@ -45,7 +48,8 @@ void setupMpu();       void updateMpu();                            // 1 (Mega s
 // ----------------------------------------------------------------------------
 // SERIAL_TEST_MODE = 1 : test without the load cells / MPU connected.
 //   Type in the Serial Monitor (115200 baud):
-//     p = toggle person present   n = toggle neckBad   l = toggle leanBad
+//     p = toggle weight on seat   n = toggle neckBad   l = toggle leanBad
+//     (in test mode the ultrasonic and IR checks are ignored)
 //   (load cells and the Nano link are skipped; buttons, LEDs, OLED and
 //    the main logic still run for real)
 // SERIAL_TEST_MODE = 0 : normal operation with real sensors.
@@ -59,12 +63,25 @@ void setupMpu();       void updateMpu();                            // 1 (Mega s
 // Main logic
 // ============================================================================
 
-// Combine part 1 (neck) and part 4 (presence/lean) into postureState.
-// Only place that writes postureState.
+// Presence = weight on the seat (part 4) AND a body in front of the
+// ultrasonic sensor (part 2). A heavy bag alone is not a person.
+// Only place that writes isPersonPresent.
+void updatePresence() {
+#if SERIAL_TEST_MODE
+  isPersonPresent = isWeightOnSeat;      // test mode: 'p' key alone decides
+  return;
+#endif
+  if (USE_ULTRASONIC_PRESENCE) isPersonPresent = isWeightOnSeat && isBodyNear;
+  else                         isPersonPresent = isWeightOnSeat;
+}
+
+// Combine part 1 (neck), part 4 (lean) and part 3 (backrest) into postureState.
+// Only place that writes postureState. Most important warning first.
 void updatePostureState() {
   if (!isPersonPresent)  postureState = POSTURE_UNKNOWN;
   else if (neckBad)      postureState = POSTURE_BAD_NECK;
   else if (leanBad)      postureState = POSTURE_BAD_LEAN;
+  else if (backBad && !SERIAL_TEST_MODE) postureState = POSTURE_BAD_BACK;
   else                   postureState = POSTURE_GOOD;
 }
 
@@ -140,12 +157,12 @@ void updateTestInput() {
   if (!Serial.available()) return;
   char c = Serial.read();
   switch (c) {
-    case 'p': isPersonPresent = !isPersonPresent; break;
+    case 'p': isWeightOnSeat = !isWeightOnSeat;   break;
     case 'n': neckBad = !neckBad;                 break;
     case 'l': leanBad = !leanBad;                 break;
     default: return;   // ignore newlines etc.
   }
-  Serial.print(F("[TEST] present=")); Serial.print(isPersonPresent);
+  Serial.print(F("[TEST] weight=")); Serial.print(isWeightOnSeat);
   Serial.print(F(" neckBad="));      Serial.print(neckBad);
   Serial.print(F(" leanBad="));      Serial.println(leanBad);
 }
@@ -159,13 +176,16 @@ void printStatus() {
   lastStatusMs = now;
   Serial.print(F("seat="));     Serial.print((int)seatState);
   Serial.print(F(" posture=")); Serial.print((int)postureState);
+  Serial.print(F(" present=")); Serial.print(isPersonPresent);
+  Serial.print(F(" weight="));  Serial.print(isWeightOnSeat);
+  Serial.print(F(" near="));    Serial.print(isBodyNear);
   Serial.print(F(" mode="));    Serial.print((int)useMode);
   Serial.print(F(" neck="));    Serial.print(neckAngleDeg);
   Serial.print(F(" away="));    Serial.print(isAway);
   Serial.print(F(" L="));       Serial.print(loadLeftG);
   Serial.print(F(" R="));       Serial.print(loadRightG);
   Serial.print(F(" US="));      Serial.print(ultrasonicDistanceCm);
-  Serial.print(F(" IR="));      Serial.print(irDetected);
+  Serial.print(F(" back="));    Serial.print(irDetected);
   Serial.print(F(" focus="));   Serial.print(focusTimeSec);
   Serial.print(F(" seatLeft="));Serial.print(seatRemainSec);
   Serial.print(F(" awayLeft="));Serial.println(awayRemainSec);
@@ -196,6 +216,7 @@ void loop() {
   updateFayoz();        // ultrasonic, IR, mode button, away button
 
   // 2) Main logic
+  updatePresence();
   updatePostureState();
   updateSeatState();
 

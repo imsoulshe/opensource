@@ -41,20 +41,28 @@ If you change code in `smart_seat/`, run `bash wokwi/sync.sh` and paste again.
 
 Click a part while the simulation runs to get its sliders.
 
+A person counts as **present** only when BOTH are true: weight on the seat
+(load cells, total > 20 kg) AND a body in front of the ultrasonic sensor
+(closer than 50 cm). The IR sensor in the backrest checks that the back touches it.
+
 | To test | Do this | Expected |
 |---|---|---|
-| Sit down | Left and right HX711: `load` about 35 kg and 33 kg (total > 20 kg) | Blue LED -> red LED, OLED "IN USE", focus counts up |
-| Lean | Left 45 kg, right 25 kg (difference > 5 kg) for 3 s | OLED "Sit STRAIGHT!(paused)", focus stops |
+| Bag on seat | Load cells about 13 kg and 12 kg, HC-SR04 `distance` left at 120 cm | Stays blue / "FREE SEAT", OLED says "Object on seat?" |
+| Sit down | Load cells 35 kg and 33 kg, HC-SR04 `distance` 30 cm, slide switch LEFT (back on backrest) | Blue LED -> red LED, OLED "IN USE", focus counts up |
+| Back off backrest | Slide switch RIGHT for 3 s | "Sit BACK! (paused)", focus stops |
+| Lean | Left 45 kg, right 25 kg (difference > 5 kg) for 3 s | "Sit STRAIGHT!(paused)" |
 | Bend neck | MPU6050: `accelZ` up to 1.0 (keep `accelX` 0.98) | neck ~35 deg; after 3 s "Fix NECK! (paused)" in laptop mode |
 | Book mode | Green **MODE** button | Same 35 deg is now OK (book limit is 45) |
-| Take a break | Yellow **AWAY** button | Yellow LED, "AWAY" screen with 30:00 countdown |
-| Come back | Set both loads to 0, then back to 35/33 | Red LED again, timers kept |
-| Leave | Both loads to 0 for 10 s | Blue LED, "SEAT AVAILABLE" |
-| IR sensor | Slide switch (left = obstacle) | `IR=1` in Serial Monitor (not used by the logic yet) |
-| Ultrasonic | HC-SR04 `distance` slider | `US=` value in Serial Monitor (not used yet) |
+| Take a break | Yellow **AWAY** button, then walk off: distance 120, loads back to 13/12 (bag stays) | Yellow LED, "AWAY" screen with 30:00 countdown |
+| Come back | Distance 30, loads 35/33 | Red LED again, timers kept |
+| Leave, bag stays | Distance 120, loads 13/12, wait 10 s | Blue LED, "SEAT AVAILABLE" even with the bag on the seat |
+
+If two warnings happen at once the OLED shows the most important: neck, then lean, then backrest.
+`USE_ULTRASONIC_PRESENCE` and `USE_IR_BACKREST` in `config.h` turn either check off.
 
 The Serial Monitor prints a status line every second
-(`seat=0/1/2` = available/occupied/away, `posture=0..3` = good/neck/lean/unknown).
+(`seat=0/1/2` = available/occupied/away, `posture=0..4` = good/neck/lean/unknown/backrest,
+`weight`, `near` (ultrasonic) and `back` (IR) show the three sensor checks).
 
 Neck angle in the simulator: the sensor's X axis points up the neck, so
 angle = atan2(accelZ, accelX). `accelX 0.98, accelZ 0.17` is about 10 deg, which is

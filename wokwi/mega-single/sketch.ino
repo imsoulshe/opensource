@@ -62,11 +62,22 @@ const float LOADCELL_CAL_FACTOR_R = 1.0;
 #endif
 
 // ---- Ultrasonic / IR ----
+// Ultrasonic = second presence check: the load cells alone could be fooled by a
+// heavy bag on the seat, so a person counts as present only if there is weight
+// on the seat AND a body closer than ULTRASONIC_NEAR_CM.
+// Mounting assumed: on the desk/table edge, pointing at the seated person's chest.
+const bool  USE_ULTRASONIC_PRESENCE = true;      // false = weight alone decides (old behaviour)
 const float ULTRASONIC_NEAR_CM = 50.0;
-const int   SENSOR_DEBOUNCE_MS = 500;
+const int   SENSOR_DEBOUNCE_MS = 500;            // near/far and IR must be stable this long
+const float ULTRASONIC_NO_ECHO_CM = 999.0;       // value stored when no echo (nothing in range)
 const unsigned long ULTRASONIC_SAMPLE_INTERVAL_MS = 100;    // how often to measure (ms) (added by part 2)
 const unsigned long ULTRASONIC_TIMEOUT_US         = 25000;  // echo wait limit (~4 m)    (added by part 2)
 const bool          IR_ACTIVE_LOW                 = true;   // most IR modules output LOW on obstacle (part 3)
+// IR = backrest contact: the module sits in the backrest facing forward, so
+// "obstacle" means the user's back is against the backrest. Back away from the
+// backrest for BACKREST_HOLD_MS while seated => bad posture.
+const bool          USE_IR_BACKREST               = true;   // false = ignore the IR sensor
+const unsigned long BACKREST_HOLD_MS              = 3000;
 
 // ---- Timers ----
 const unsigned long SEAT_TOTAL_SEC = 4UL * 60 * 60;   // max seat usage time
@@ -94,14 +105,16 @@ const int     OLED_RESET_PIN = -1;    // -1 = module has no reset pin / shares A
 #ifndef COMMON_H
 #define COMMON_H
 
-enum PostureState { POSTURE_GOOD, POSTURE_BAD_NECK, POSTURE_BAD_LEAN, POSTURE_UNKNOWN };
+enum PostureState { POSTURE_GOOD, POSTURE_BAD_NECK, POSTURE_BAD_LEAN, POSTURE_UNKNOWN, POSTURE_BAD_BACK };
 enum SeatState    { SEAT_AVAILABLE, SEAT_OCCUPIED, SEAT_AWAY };   // blue / red / yellow
 enum UseMode      { MODE_LAPTOP, MODE_BOOK };
 
 extern PostureState  postureState;          // main (1 + 4 combined)
 extern SeatState     seatState;             // main, updateSeatState() only
 extern UseMode       useMode;               // 7
-extern bool          isPersonPresent;       // 4
+extern bool          isPersonPresent;       // main: isWeightOnSeat && isBodyNear
+extern bool          isWeightOnSeat;        // 4  (total weight above PRESENCE_WEIGHT_MIN_G)
+extern bool          isBodyNear;            // 2  (ultrasonic: body closer than ULTRASONIC_NEAR_CM)
 extern bool          isAway;                // 8
 extern float         neckAngleDeg;          // 1
 extern bool          neckBad;               // 1
@@ -109,7 +122,8 @@ extern bool          leanBad;               // 4
 extern float         loadLeftG;             // 4
 extern float         loadRightG;            // 4
 extern float         ultrasonicDistanceCm;  // 2
-extern bool          irDetected;            // 3
+extern bool          irDetected;            // 3  (true = back touches the backrest)
+extern bool          backBad;               // 3  (seated, back off the backrest for BACKREST_HOLD_MS)
 extern unsigned long focusTimeSec;          // 5
 extern unsigned long awayRemainSec;         // 5
 extern unsigned long seatRemainSec;         // 5
@@ -141,6 +155,8 @@ PostureState  postureState         = POSTURE_UNKNOWN;
 SeatState     seatState            = SEAT_AVAILABLE;
 UseMode       useMode              = MODE_LAPTOP;
 bool          isPersonPresent      = false;
+bool          isWeightOnSeat       = false;
+bool          isBodyNear           = false;
 bool          isAway               = false;
 float         neckAngleDeg         = 0.0;
 bool          neckBad              = false;
@@ -149,6 +165,7 @@ float         loadLeftG            = 0.0;
 float         loadRightG           = 0.0;
 float         ultrasonicDistanceCm = 0.0;
 bool          irDetected           = false;
+bool          backBad              = false;
 unsigned long focusTimeSec         = 0;
 unsigned long awayRemainSec        = 0;
 unsigned long seatRemainSec        = 0;
@@ -162,7 +179,8 @@ void setupMpu();       void updateMpu();                            // 1 (Mega s
 // ----------------------------------------------------------------------------
 // SERIAL_TEST_MODE = 1 : test without the load cells / MPU connected.
 //   Type in the Serial Monitor (115200 baud):
-//     p = toggle person present   n = toggle neckBad   l = toggle leanBad
+//     p = toggle weight on seat   n = toggle neckBad   l = toggle leanBad
+//     (in test mode the ultrasonic and IR checks are ignored)
 //   (load cells and the Nano link are skipped; buttons, LEDs, OLED and
 //    the main logic still run for real)
 // SERIAL_TEST_MODE = 0 : normal operation with real sensors.
@@ -176,12 +194,25 @@ void setupMpu();       void updateMpu();                            // 1 (Mega s
 // Main logic
 // ============================================================================
 
-// Combine part 1 (neck) and part 4 (presence/lean) into postureState.
-// Only place that writes postureState.
+// Presence = weight on the seat (part 4) AND a body in front of the
+// ultrasonic sensor (part 2). A heavy bag alone is not a person.
+// Only place that writes isPersonPresent.
+void updatePresence() {
+#if SERIAL_TEST_MODE
+  isPersonPresent = isWeightOnSeat;      // test mode: 'p' key alone decides
+  return;
+#endif
+  if (USE_ULTRASONIC_PRESENCE) isPersonPresent = isWeightOnSeat && isBodyNear;
+  else                         isPersonPresent = isWeightOnSeat;
+}
+
+// Combine part 1 (neck), part 4 (lean) and part 3 (backrest) into postureState.
+// Only place that writes postureState. Most important warning first.
 void updatePostureState() {
   if (!isPersonPresent)  postureState = POSTURE_UNKNOWN;
   else if (neckBad)      postureState = POSTURE_BAD_NECK;
   else if (leanBad)      postureState = POSTURE_BAD_LEAN;
+  else if (backBad && !SERIAL_TEST_MODE) postureState = POSTURE_BAD_BACK;
   else                   postureState = POSTURE_GOOD;
 }
 
@@ -257,12 +288,12 @@ void updateTestInput() {
   if (!Serial.available()) return;
   char c = Serial.read();
   switch (c) {
-    case 'p': isPersonPresent = !isPersonPresent; break;
+    case 'p': isWeightOnSeat = !isWeightOnSeat;   break;
     case 'n': neckBad = !neckBad;                 break;
     case 'l': leanBad = !leanBad;                 break;
     default: return;   // ignore newlines etc.
   }
-  Serial.print(F("[TEST] present=")); Serial.print(isPersonPresent);
+  Serial.print(F("[TEST] weight=")); Serial.print(isWeightOnSeat);
   Serial.print(F(" neckBad="));      Serial.print(neckBad);
   Serial.print(F(" leanBad="));      Serial.println(leanBad);
 }
@@ -276,13 +307,16 @@ void printStatus() {
   lastStatusMs = now;
   Serial.print(F("seat="));     Serial.print((int)seatState);
   Serial.print(F(" posture=")); Serial.print((int)postureState);
+  Serial.print(F(" present=")); Serial.print(isPersonPresent);
+  Serial.print(F(" weight="));  Serial.print(isWeightOnSeat);
+  Serial.print(F(" near="));    Serial.print(isBodyNear);
   Serial.print(F(" mode="));    Serial.print((int)useMode);
   Serial.print(F(" neck="));    Serial.print(neckAngleDeg);
   Serial.print(F(" away="));    Serial.print(isAway);
   Serial.print(F(" L="));       Serial.print(loadLeftG);
   Serial.print(F(" R="));       Serial.print(loadRightG);
   Serial.print(F(" US="));      Serial.print(ultrasonicDistanceCm);
-  Serial.print(F(" IR="));      Serial.print(irDetected);
+  Serial.print(F(" back="));    Serial.print(irDetected);
   Serial.print(F(" focus="));   Serial.print(focusTimeSec);
   Serial.print(F(" seatLeft="));Serial.print(seatRemainSec);
   Serial.print(F(" awayLeft="));Serial.println(awayRemainSec);
@@ -313,6 +347,7 @@ void loop() {
   updateFayoz();        // ultrasonic, IR, mode button, away button
 
   // 2) Main logic
+  updatePresence();
   updatePostureState();
   updateSeatState();
 
@@ -344,14 +379,16 @@ void loop() {
 
 #include <Arduino.h>
 
-// Variables WRITTEN here: ultrasonicDistanceCm (2), irDetected (3),
-//                         useMode (7), isAway (8)
-// Variables READ here   : seatState (6)
+// Variables WRITTEN here: ultrasonicDistanceCm, isBodyNear (2),
+//                         irDetected, backBad (3), useMode (7), isAway (8)
+// Variables READ here   : seatState (6), isWeightOnSeat (3)
 
 // ============================================================
 // 2. Ultrasonic sensor
 // ============================================================
 static unsigned long lastUltrasonicMs = 0;
+static bool          nearRawLast      = false;
+static unsigned long nearChangedMs    = 0;
 
 void setupUltrasonic() {
   pinMode(PIN_ULTRASONIC_TRIG, OUTPUT);
@@ -374,10 +411,22 @@ void updateUltrasonic() {
   // Echo pulse width; returns 0 on timeout.
   // Note: pulseIn waits up to ULTRASONIC_TIMEOUT_US (25 ms) once every 100 ms.
   unsigned long duration = pulseIn(PIN_ULTRASONIC_ECHO, HIGH, ULTRASONIC_TIMEOUT_US);
-  if (duration == 0) return;  // no reading: keep the previous value
 
-  // Speed of sound ~0.0343 cm/us; divide by 2 for the round trip
-  ultrasonicDistanceCm = duration * 0.0343f / 2.0f;
+  // Speed of sound ~0.0343 cm/us; divide by 2 for the round trip.
+  // No echo (0) = nothing in range, which must count as "nobody near"
+  // (keeping the old value would leave the seat "occupied" forever).
+  ultrasonicDistanceCm = (duration == 0) ? ULTRASONIC_NO_ECHO_CM
+                                         : duration * 0.0343f / 2.0f;
+
+  // Second presence check (debounced like the IR sensor)
+  bool nearRaw = (ultrasonicDistanceCm < ULTRASONIC_NEAR_CM);
+  if (nearRaw != nearRawLast) {
+    nearRawLast   = nearRaw;
+    nearChangedMs = now;
+  }
+  if (now - nearChangedMs >= (unsigned long)SENSOR_DEBOUNCE_MS) {
+    isBodyNear = nearRaw;
+  }
 }
 
 // ============================================================
@@ -385,6 +434,8 @@ void updateUltrasonic() {
 // ============================================================
 static bool          irRawLast      = false;
 static unsigned long irRawChangedMs = 0;
+static bool          backOffTiming  = false;
+static unsigned long backOffSinceMs = 0;
 
 static bool readIrRaw() {
   return IR_ACTIVE_LOW ? (digitalRead(PIN_IR) == LOW) : (digitalRead(PIN_IR) == HIGH);
@@ -408,6 +459,21 @@ void updateIr() {
   // Accept the value only after it stays stable for SENSOR_DEBOUNCE_MS
   if (now - irRawChangedMs >= (unsigned long)SENSOR_DEBOUNCE_MS) {
     irDetected = raw;
+  }
+
+  // Backrest contact: someone on the seat but back off the backrest for
+  // BACKREST_HOLD_MS => backBad. Nobody on the seat => timer reset.
+  if (!USE_IR_BACKREST || !isWeightOnSeat || irDetected) {
+    backOffTiming = false;
+    backBad       = false;
+    return;
+  }
+  if (!backOffTiming) {
+    backOffTiming  = true;
+    backOffSinceMs = now;
+  }
+  if (now - backOffSinceMs >= BACKREST_HOLD_MS) {
+    backBad = true;
   }
 }
 
@@ -521,7 +587,8 @@ void updateFayoz() {
 #include <HX711.h>
 #include <math.h>
 
-// Variables WRITTEN here: loadLeftG, loadRightG, isPersonPresent, leanBad
+// Variables WRITTEN here: loadLeftG, loadRightG, isWeightOnSeat, leanBad
+// (isPersonPresent is now decided in main: weight AND ultrasonic.)
 
 // HX711 objects
 static HX711 scaleL;
@@ -548,7 +615,7 @@ void setupLoadcell() {
 
   loadLeftG       = 0.0f;
   loadRightG      = 0.0f;
-  isPersonPresent = false;
+  isWeightOnSeat  = false;
   leanBad         = false;
 }
 
@@ -570,10 +637,10 @@ void updateLoadcell() {
 
   // 2. Seated or not, from total weight
   float totalWeightG = loadLeftG + loadRightG;
-  isPersonPresent = (totalWeightG >= PRESENCE_WEIGHT_MIN_G);
+  isWeightOnSeat = (totalWeightG >= PRESENCE_WEIGHT_MIN_G);
 
   // 3. Left/right lean (only checked while seated)
-  if (!isPersonPresent) {
+  if (!isWeightOnSeat) {
     leanBad      = false;
     isLeanTiming = false;
     leanStartMs  = 0;
@@ -829,7 +896,7 @@ void updateMpu() {
 //      and immediately when seatState changes.
 //
 // Variables WRITTEN here : focusTimeSec, awayRemainSec, seatRemainSec
-// Variables READ here    : postureState, seatState, isAway, isPersonPresent
+// Variables READ here    : postureState, seatState, isAway, isPersonPresent, isWeightOnSeat
 // Constants used         : SEAT_TOTAL_SEC, AWAY_MAX_SEC, OLED_UPDATE_INTERVAL_MS,
 //                          OLED_WIDTH, OLED_HEIGHT, OLED_I2C_ADDR, OLED_RESET_PIN
 //
@@ -1001,7 +1068,11 @@ static void drawAvailableScreen() {
   oled.print(F("FREE SEAT"));
   oled.setTextSize(1);
   oled.setCursor(10, 48);
-  oled.print(F("Sit down to start"));
+  if (isWeightOnSeat && !isPersonPresent) {
+    oled.print(F("Object on seat?"));   // weight but nobody in front of the sensor
+  } else {
+    oled.print(F("Sit down to start"));
+  }
 }
 
 static void drawOccupiedScreen() {
@@ -1031,7 +1102,8 @@ static void drawOccupiedScreen() {
 
   // Posture status line at the bottom (inverted when posture is bad)
   oled.setTextSize(1);
-  bool bad = (postureState == POSTURE_BAD_NECK || postureState == POSTURE_BAD_LEAN);
+  bool bad = (postureState == POSTURE_BAD_NECK || postureState == POSTURE_BAD_LEAN ||
+              postureState == POSTURE_BAD_BACK);
   if (bad) {
     oled.fillRect(0, 54, OLED_WIDTH, 10, SSD1306_WHITE);
     oled.setTextColor(SSD1306_BLACK);
@@ -1044,6 +1116,7 @@ static void drawOccupiedScreen() {
       case POSTURE_GOOD:     oled.print(F("Posture: GOOD"));        break;
       case POSTURE_BAD_NECK: oled.print(F("Fix NECK! (paused)"));   break;
       case POSTURE_BAD_LEAN: oled.print(F("Sit STRAIGHT!(paused)")); break;
+      case POSTURE_BAD_BACK: oled.print(F("Sit BACK! (paused)"));   break;
       default:               oled.print(F("Posture: --"));          break;
     }
   }

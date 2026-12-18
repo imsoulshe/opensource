@@ -16,7 +16,8 @@
 #include "config.h"
 #include "common.h"
 
-// Variables WRITTEN here: loadLeftG, loadRightG, isPersonPresent, leanBad
+// Variables WRITTEN here: loadLeftG, loadRightG, isWeightOnSeat, leanBad
+// (isPersonPresent is now decided in main: weight AND ultrasonic.)
 
 // HX711 objects
 static HX711 scaleL;
@@ -43,7 +44,7 @@ void setupLoadcell() {
 
   loadLeftG       = 0.0f;
   loadRightG      = 0.0f;
-  isPersonPresent = false;
+  isWeightOnSeat  = false;
   leanBad         = false;
 }
 
@@ -65,10 +66,10 @@ void updateLoadcell() {
 
   // 2. Seated or not, from total weight
   float totalWeightG = loadLeftG + loadRightG;
-  isPersonPresent = (totalWeightG >= PRESENCE_WEIGHT_MIN_G);
+  isWeightOnSeat = (totalWeightG >= PRESENCE_WEIGHT_MIN_G);
 
   // 3. Left/right lean (only checked while seated)
-  if (!isPersonPresent) {
+  if (!isWeightOnSeat) {
     leanBad      = false;
     isLeanTiming = false;
     leanStartMs  = 0;

@@ -18,14 +18,16 @@
 #include "config.h"
 #include "common.h"
 
-// Variables WRITTEN here: ultrasonicDistanceCm (2), irDetected (3),
-//                         useMode (7), isAway (8)
-// Variables READ here   : seatState (6)
+// Variables WRITTEN here: ultrasonicDistanceCm, isBodyNear (2),
+//                         irDetected, backBad (3), useMode (7), isAway (8)
+// Variables READ here   : seatState (6), isWeightOnSeat (3)
 
 // ============================================================
 // 2. Ultrasonic sensor
 // ============================================================
 static unsigned long lastUltrasonicMs = 0;
+static bool          nearRawLast      = false;
+static unsigned long nearChangedMs    = 0;
 
 void setupUltrasonic() {
   pinMode(PIN_ULTRASONIC_TRIG, OUTPUT);
@@ -48,10 +50,22 @@ void updateUltrasonic() {
   // Echo pulse width; returns 0 on timeout.
   // Note: pulseIn waits up to ULTRASONIC_TIMEOUT_US (25 ms) once every 100 ms.
   unsigned long duration = pulseIn(PIN_ULTRASONIC_ECHO, HIGH, ULTRASONIC_TIMEOUT_US);
-  if (duration == 0) return;  // no reading: keep the previous value
 
-  // Speed of sound ~0.0343 cm/us; divide by 2 for the round trip
-  ultrasonicDistanceCm = duration * 0.0343f / 2.0f;
+  // Speed of sound ~0.0343 cm/us; divide by 2 for the round trip.
+  // No echo (0) = nothing in range, which must count as "nobody near"
+  // (keeping the old value would leave the seat "occupied" forever).
+  ultrasonicDistanceCm = (duration == 0) ? ULTRASONIC_NO_ECHO_CM
+                                         : duration * 0.0343f / 2.0f;
+
+  // Second presence check (debounced like the IR sensor)
+  bool nearRaw = (ultrasonicDistanceCm < ULTRASONIC_NEAR_CM);
+  if (nearRaw != nearRawLast) {
+    nearRawLast   = nearRaw;
+    nearChangedMs = now;
+  }
+  if (now - nearChangedMs >= (unsigned long)SENSOR_DEBOUNCE_MS) {
+    isBodyNear = nearRaw;
+  }
 }
 
 // ============================================================
@@ -59,6 +73,8 @@ void updateUltrasonic() {
 // ============================================================
 static bool          irRawLast      = false;
 static unsigned long irRawChangedMs = 0;
+static bool          backOffTiming  = false;
+static unsigned long backOffSinceMs = 0;
 
 static bool readIrRaw() {
   return IR_ACTIVE_LOW ? (digitalRead(PIN_IR) == LOW) : (digitalRead(PIN_IR) == HIGH);
@@ -82,6 +98,21 @@ void updateIr() {
   // Accept the value only after it stays stable for SENSOR_DEBOUNCE_MS
   if (now - irRawChangedMs >= (unsigned long)SENSOR_DEBOUNCE_MS) {
     irDetected = raw;
+  }
+
+  // Backrest contact: someone on the seat but back off the backrest for
+  // BACKREST_HOLD_MS => backBad. Nobody on the seat => timer reset.
+  if (!USE_IR_BACKREST || !isWeightOnSeat || irDetected) {
+    backOffTiming = false;
+    backBad       = false;
+    return;
+  }
+  if (!backOffTiming) {
+    backOffTiming  = true;
+    backOffSinceMs = now;
+  }
+  if (now - backOffSinceMs >= BACKREST_HOLD_MS) {
+    backBad = true;
   }
 }
 

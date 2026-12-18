@@ -12,7 +12,7 @@
 //      and immediately when seatState changes.
 //
 // Variables WRITTEN here : focusTimeSec, awayRemainSec, seatRemainSec
-// Variables READ here    : postureState, seatState, isAway, isPersonPresent
+// Variables READ here    : postureState, seatState, isAway, isPersonPresent, isWeightOnSeat
 // Constants used         : SEAT_TOTAL_SEC, AWAY_MAX_SEC, OLED_UPDATE_INTERVAL_MS,
 //                          OLED_WIDTH, OLED_HEIGHT, OLED_I2C_ADDR, OLED_RESET_PIN
 //
@@ -186,7 +186,11 @@ static void drawAvailableScreen() {
   oled.print(F("FREE SEAT"));
   oled.setTextSize(1);
   oled.setCursor(10, 48);
-  oled.print(F("Sit down to start"));
+  if (isWeightOnSeat && !isPersonPresent) {
+    oled.print(F("Object on seat?"));   // weight but nobody in front of the sensor
+  } else {
+    oled.print(F("Sit down to start"));
+  }
 }
 
 static void drawOccupiedScreen() {
@@ -216,7 +220,8 @@ static void drawOccupiedScreen() {
 
   // Posture status line at the bottom (inverted when posture is bad)
   oled.setTextSize(1);
-  bool bad = (postureState == POSTURE_BAD_NECK || postureState == POSTURE_BAD_LEAN);
+  bool bad = (postureState == POSTURE_BAD_NECK || postureState == POSTURE_BAD_LEAN ||
+              postureState == POSTURE_BAD_BACK);
   if (bad) {
     oled.fillRect(0, 54, OLED_WIDTH, 10, SSD1306_WHITE);
     oled.setTextColor(SSD1306_BLACK);
@@ -229,6 +234,7 @@ static void drawOccupiedScreen() {
       case POSTURE_GOOD:     oled.print(F("Posture: GOOD"));        break;
       case POSTURE_BAD_NECK: oled.print(F("Fix NECK! (paused)"));   break;
       case POSTURE_BAD_LEAN: oled.print(F("Sit STRAIGHT!(paused)")); break;
+      case POSTURE_BAD_BACK: oled.print(F("Sit BACK! (paused)"));   break;
       default:               oled.print(F("Posture: --"));          break;
     }
   }

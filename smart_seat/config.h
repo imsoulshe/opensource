@@ -54,11 +54,22 @@ const float LOADCELL_CAL_FACTOR_R = 1.0;
 #endif
 
 // ---- Ultrasonic / IR ----
+// Ultrasonic = second presence check: the load cells alone could be fooled by a
+// heavy bag on the seat, so a person counts as present only if there is weight
+// on the seat AND a body closer than ULTRASONIC_NEAR_CM.
+// Mounting assumed: on the desk/table edge, pointing at the seated person's chest.
+const bool  USE_ULTRASONIC_PRESENCE = true;      // false = weight alone decides (old behaviour)
 const float ULTRASONIC_NEAR_CM = 50.0;
-const int   SENSOR_DEBOUNCE_MS = 500;
+const int   SENSOR_DEBOUNCE_MS = 500;            // near/far and IR must be stable this long
+const float ULTRASONIC_NO_ECHO_CM = 999.0;       // value stored when no echo (nothing in range)
 const unsigned long ULTRASONIC_SAMPLE_INTERVAL_MS = 100;    // how often to measure (ms) (added by part 2)
 const unsigned long ULTRASONIC_TIMEOUT_US         = 25000;  // echo wait limit (~4 m)    (added by part 2)
 const bool          IR_ACTIVE_LOW                 = true;   // most IR modules output LOW on obstacle (part 3)
+// IR = backrest contact: the module sits in the backrest facing forward, so
+// "obstacle" means the user's back is against the backrest. Back away from the
+// backrest for BACKREST_HOLD_MS while seated => bad posture.
+const bool          USE_IR_BACKREST               = true;   // false = ignore the IR sensor
+const unsigned long BACKREST_HOLD_MS              = 3000;
 
 // ---- Timers ----
 const unsigned long SEAT_TOTAL_SEC = 4UL * 60 * 60;   // max seat usage time

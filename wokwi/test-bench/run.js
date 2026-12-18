@@ -92,8 +92,19 @@ function mega(hexPath, withMpu) {
   const oled = new Ssd1306(), mpu = new Mpu6050();
   twi.eventHandler = new Bus(twi, withMpu ? [oled, mpu] : [oled]);
   const L = new Hx711(cpu, ports.C, 7, 6), R = new Hx711(cpu, ports.C, 5, 4);
-  ports.A.setPin(2, true); // IR OUT high = no obstacle
-  return { cpu, u0, u1, ports, oled, mpu, L, R, t0, twi };
+  ports.A.setPin(2, true); // IR OUT high = no obstacle (back not on backrest)
+  // HC-SR04: TRIG = PA0 (pin 22), ECHO = PA1 (pin 23). distanceCm = Infinity -> no echo.
+  const sonar = { distanceCm: 120 }; let lastTrig = 0;
+  ports.A.setPin(1, false);
+  ports.A.addListener((v) => {
+    const trig = v & 1;
+    if (lastTrig && !trig && isFinite(sonar.distanceCm)) {
+      const us = sonar.distanceCm * 58.3;
+      cpu.addClockEvent(() => { ports.A.setPin(1, true); cpu.addClockEvent(() => ports.A.setPin(1, false), Math.round(us * 16)); }, 16 * 400);
+    }
+    lastTrig = trig;
+  });
+  return { cpu, u0, u1, ports, oled, mpu, L, R, t0, twi, sonar };
 }
 function nano(hexPath) {
   const cpu = new A.CPU(loadHex(hexPath, 32 * 1024));
@@ -120,23 +131,27 @@ function leds() { const a = M.ports.A; const s = `red=${+a.pinState(3) === A.Pin
 const btn = (bit, down) => M.ports.A.setPin(bit, !down);
 M.ports.A.setPin(6, true); M.ports.A.setPin(7, true);
 
+const sit = (l, r) => { M.L.grams = l; M.R.grams = r; };
+const back = (on) => M.ports.A.setPin(2, !on);   // IR LOW = back on backrest
 const steps = [
-  [2, 'person sits: L=35 kg, R=33 kg', () => { M.L.grams = 35000; M.R.grams = 33000; }],
-  [6, 'head bends to 45 deg absolute (35 deg past good posture, laptop limit 30)', () => neck.set(...deg(45))],
-  [11, 'OLED snapshot', 'oled'],
-  [12, 'press MODE -> book mode (limit 45)', () => btn(6, true)], [12.2, null, () => btn(6, false)],
-  [15, 'head back to good posture (10 deg)', () => neck.set(...deg(10))],
-  [16, 'lean: L=45 kg, R=25 kg', () => { M.L.grams = 45000; M.R.grams = 25000; }],
-  [20.5, 'OLED snapshot', 'oled'],
-  [21, 'sit straight again', () => { M.L.grams = 35000; M.R.grams = 33000; }],
-  [24, 'press AWAY', () => btn(7, true)], [24.2, null, () => btn(7, false)],
-  [26, 'stand up (0 kg)', () => { M.L.grams = 0; M.R.grams = 0; }],
-  [27, 'OLED snapshot', 'oled'],
-  [29, 'sit back down', () => { M.L.grams = 35000; M.R.grams = 33000; }],
-  [32, 'stand up and leave', () => { M.L.grams = 0; M.R.grams = 0; }],
-  [44, 'OLED snapshot', 'oled'],
+  [3.5, 'heavy bag on the seat: 25 kg, nobody in front of the ultrasonic (120 cm)', () => sit(13000, 12000)],
+  [7, 'OLED snapshot (should stay FREE, "Object on seat?")', 'oled'],
+  [7.5, 'bag removed; person sits: 35+33 kg, chest 30 cm from sensor, back on backrest', () => { sit(35000, 33000); M.sonar.distanceCm = 30; back(true); }],
+  [10.5, 'head bends to 45 deg absolute (35 past good posture, laptop limit 30)', () => neck.set(...deg(45))],
+  [15, 'press MODE -> book mode (limit 45)', () => btn(6, true)], [15.2, null, () => btn(6, false)],
+  [16.5, 'head back to good posture', () => neck.set(...deg(10))],
+  [17.5, 'leans forward off the backrest', () => back(false)],
+  [21.5, 'OLED snapshot (expect "Sit BACK!")', 'oled'],
+  [22, 'back on backrest', () => back(true)],
+  [23.5, 'lean: L=45 kg, R=25 kg', () => sit(45000, 25000)],
+  [27.5, 'sit straight again', () => sit(35000, 33000)],
+  [29.5, 'press AWAY', () => btn(7, true)], [29.7, null, () => btn(7, false)],
+  [30.5, 'gets up, leaves the bag (25 kg) on the seat, walks away', () => { sit(13000, 12000); M.sonar.distanceCm = Infinity; back(false); }],
+  [33.5, 'comes back and sits', () => { sit(35000, 33000); M.sonar.distanceCm = 30; back(true); }],
+  [36.5, 'leaves for good, bag stays on the seat', () => { sit(13000, 12000); M.sonar.distanceCm = Infinity; back(false); }],
+  [47, 'OLED snapshot (expect FREE again even though the bag is there)', 'oled'],
 ];
-const END = 45;
+const END = 48;
 const runTo = (cpu, cyc, extra) => { while (cpu.cycles < cyc) { A.avrInstruction(cpu); cpu.tick(); } };
 let si = 0; const t1 = Date.now();
 for (let t = 0; t < END; t += 0.0001) {
