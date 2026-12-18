@@ -11,7 +11,8 @@ with the same math as `neck_nano.ino`. This is switched on by `WOKWI_SIM 1` in
 
 ```
 wokwi/
-  mega/        whole seat on the Mega (paste this into Wokwi)
+  mega-single/ whole seat in ONE sketch.ino + diagram.json (paste this into wokwi.com)
+  mega/        same code as separate files (for VS Code / arduino-cli)
   nano/        the Nano sketch alone with the MPU6050 (check the "A:12.3" lines)
   test-bench/  runs Mega + Nano TOGETHER on your PC (the part Wokwi can't do)
   sync.sh      refreshes mega/ and nano/ from smart_seat/ and neck_nano/
@@ -19,16 +20,20 @@ wokwi/
 
 ## 1. Run the seat on wokwi.com (no install, no account needed to run)
 
+Use the **`mega-single/`** folder: the whole program is in one file there.
+
 1. Open <https://wokwi.com/projects/new/arduino-mega>.
-2. **sketch.ino**: replace its text with `mega/sketch.ino`.
-3. **diagram.json**: replace its text with `mega/diagram.json`. All parts and wires appear.
-4. Add the other files: click the small arrow next to the file tabs, choose
-   **New file...**, give it the same name, paste the content. Do this for
-   `config.h`, `common.h`, `fayoz_parts.ino`, `loadcell.ino`, `neck_receiver.ino`,
-   `oled_timer.ino` and `libraries.txt` (the libraries file makes Wokwi install
-   HX711, Adafruit SSD1306 and Adafruit GFX).
-5. Press the green **Play** button. Sign in and **Save** if you want a link to share
-   with the team.
+2. On GitHub open `wokwi/mega-single/sketch.ino`, press **Copy raw file**
+   (the copy icon at the top right of the code). In Wokwi click the
+   **sketch.ino** tab, select all (Ctrl+A) and paste (Ctrl+V).
+3. Same for `wokwi/mega-single/diagram.json` into the **diagram.json** tab.
+   All parts and wires appear on the right.
+4. **Library Manager** tab, press **+**, search and add each of these:
+   `HX711` (by Bogdan Necula), `Adafruit SSD1306`, `Adafruit GFX Library`.
+5. Press the green **Play** button. Sign in and **Save** if you want a link to share.
+
+(`mega/` holds the same code split into separate files, like `smart_seat/`.
+You don't need it for wokwi.com. `wokwi.toml` is only for VS Code.)
 
 If you change code in `smart_seat/`, run `bash wokwi/sync.sh` and paste again.
 
