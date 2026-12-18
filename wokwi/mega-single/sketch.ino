@@ -610,8 +610,16 @@ void setupLoadcell() {
 
   // Zero at startup (the chair must be EMPTY when powering on).
   // tare() blocks briefly, which is OK because setup() runs only once.
+#if WOKWI_SIM
+  // Simulator: Wokwi's load cells read exactly 0 when empty, and Wokwi keeps
+  // the slider values when you restart. Taring would then zero out a person
+  // who is already "sitting", so the seat would stay FREE. Use offset 0.
+  scaleL.set_offset(0);
+  scaleR.set_offset(0);
+#else
   scaleL.tare();
   scaleR.tare();
+#endif
 
   loadLeftG       = 0.0f;
   loadRightG      = 0.0f;
