@@ -32,6 +32,99 @@ static bool          neckOnline      = false;
 static bool          neckBadTiming   = false;
 static unsigned long neckBadStartMs  = 0;
 
+#if WOKWI_SIM
+// ----------------------------------------------------------------------------
+// Simulator only (WOKWI_SIM = 1 in config.h): Wokwi cannot simulate two boards
+// talking to each other, so the MPU6050 sits on the Mega's own I2C bus and this
+// block does the Nano's job: same registers, same complementary filter, same
+// BASE_ANGLE_DEG as ../neck_nano/neck_nano.ino. The rest of this file (limits,
+// 3 s hold, offline check) runs exactly as on the real hardware.
+// ----------------------------------------------------------------------------
+#include <Wire.h>
+#include <math.h>
+
+static const uint8_t       SIM_MPU_ADDR       = 0x68;
+static const float         SIM_BASE_ANGLE_DEG = 10.0;    // same as BASE_ANGLE_DEG on the Nano
+static const float         SIM_ACCEL_SCALE    = 16384.0;
+static const float         SIM_GYRO_SCALE     = 131.0;
+static const unsigned long SIM_RETRY_MS       = 2000;
+
+static bool          simMpuReady     = false;
+static float         simFilteredDeg  = 0.0f;
+static unsigned long simLastSampleMs = 0;
+static unsigned long simLastRetryMs  = 0;
+static unsigned long simLastMicros   = 0;
+static int16_t       simAx, simAz, simGy;
+
+static void simWriteReg(uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(SIM_MPU_ADDR);
+  Wire.write(reg);
+  Wire.write(value);
+  Wire.endTransmission();
+}
+
+static int16_t simRead16() {
+  uint8_t hi = Wire.read();
+  uint8_t lo = Wire.read();
+  return (int16_t)(((uint16_t)hi << 8) | lo);
+}
+
+static bool simReadMpu() {
+  Wire.beginTransmission(SIM_MPU_ADDR);
+  Wire.write(0x3B);                                   // ACCEL_XOUT_H
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(SIM_MPU_ADDR, (uint8_t)14) != 14) return false;
+  simAx = simRead16();
+  simRead16();                                        // accel Y (unused)
+  simAz = simRead16();
+  simRead16();                                        // temperature
+  simRead16();                                        // gyro X
+  simGy = simRead16();
+  simRead16();                                        // gyro Z
+  return true;
+}
+
+static float simAccelAngleDeg() {
+  return atan2(simAz / SIM_ACCEL_SCALE, simAx / SIM_ACCEL_SCALE) * 180.0 / PI;
+}
+
+static bool simInitMpu() {
+  simWriteReg(0x6B, 0x00);   // wake up
+  simWriteReg(0x1A, 0x03);   // low-pass ~44 Hz
+  simWriteReg(0x1B, 0x00);   // gyro +-250 deg/s
+  simWriteReg(0x1C, 0x00);   // accel +-2 g
+  if (!simReadMpu()) return false;
+  simFilteredDeg = simAccelAngleDeg();
+  simLastMicros  = micros();
+  return true;
+}
+
+// Called every loop instead of readNeckSerial().
+static void readNeckSim(unsigned long now) {
+  if (!simMpuReady) {
+    if (now - simLastRetryMs >= SIM_RETRY_MS) {
+      simLastRetryMs = now;
+      simMpuReady = simInitMpu();
+    }
+    return;
+  }
+  if (now - simLastSampleMs < (unsigned long)MPU_SAMPLE_INTERVAL_MS) return;
+  simLastSampleMs = now;
+
+  if (!simReadMpu()) { simMpuReady = false; simLastRetryMs = now; return; }
+
+  unsigned long nowUs = micros();
+  float dt = (nowUs - simLastMicros) / 1000000.0;
+  simLastMicros = nowUs;
+  float gyroRate = simGy / SIM_GYRO_SCALE;            // Wokwi gyro has no bias
+  simFilteredDeg = COMPLEMENTARY_ALPHA * (simFilteredDeg + gyroRate * dt)
+                 + (1.0 - COMPLEMENTARY_ALPHA) * simAccelAngleDeg();
+
+  neckAngleDeg    = simFilteredDeg - SIM_BASE_ANGLE_DEG;
+  lastValidDataMs = now;                              // same as a valid "A:" line
+}
+#endif  // WOKWI_SIM
+
 // Parse one complete line. Returns true if it was a valid angle.
 static bool parseNeckLine(const char *line) {
   if (line[0] == 'A' && line[1] == ':') {
@@ -67,7 +160,15 @@ static void readNeckSerial(unsigned long now) {
 }
 
 void setupMpu() {
+#if WOKWI_SIM
+  Wire.setWireTimeout(3000, true);   // never hang if the simulated MPU is unwired
+  simMpuReady    = simInitMpu();
+  simLastRetryMs = millis();
+  Serial.println(simMpuReady ? F("[NECK] WOKWI_SIM: MPU6050 on Mega I2C")
+                             : F("[NECK] WOKWI_SIM: MPU6050 not found"));
+#else
   NECK_SERIAL.begin(NECK_SERIAL_BAUD);
+#endif
   neckAngleDeg    = 0.0f;
   neckBad         = false;
   neckOnline      = false;
@@ -76,7 +177,11 @@ void setupMpu() {
 
 void updateMpu() {
   unsigned long now = millis();
+#if WOKWI_SIM
+  readNeckSim(now);
+#else
   readNeckSerial(now);
+#endif
 
   // Online/offline check
   bool online = (now - lastValidDataMs < NECK_DATA_TIMEOUT_MS);

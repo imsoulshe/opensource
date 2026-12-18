@@ -1,0 +1,385 @@
+{
+  "version": 1,
+  "author": "Smart Seat team",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-arduino-mega",
+      "id": "mega",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled",
+      "top": -150,
+      "left": 40,
+      "attrs": {
+        "i2cAddress": "0x3c"
+      }
+    },
+    {
+      "type": "wokwi-mpu6050",
+      "id": "neck",
+      "top": -150,
+      "left": 230,
+      "rotate": 0,
+      "attrs": {
+        "accelX": "0.98",
+        "accelY": "0",
+        "accelZ": "0.17"
+      }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "loadL",
+      "top": 250,
+      "left": 40,
+      "attrs": {
+        "type": "50kg"
+      }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "loadR",
+      "top": 250,
+      "left": 300,
+      "attrs": {
+        "type": "50kg"
+      }
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "sonar",
+      "top": -160,
+      "left": 400,
+      "attrs": {
+        "distance": "120"
+      }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "ir",
+      "top": -60,
+      "left": 560,
+      "attrs": {
+        "value": "1"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledRed",
+      "top": 40,
+      "left": 660,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledYellow",
+      "top": 40,
+      "left": 710,
+      "attrs": {
+        "color": "yellow"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledBlue",
+      "top": 40,
+      "left": 760,
+      "attrs": {
+        "color": "blue"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 130,
+      "left": 640,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": 130,
+      "left": 690,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r3",
+      "top": 130,
+      "left": 740,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnMode",
+      "top": 230,
+      "left": 620,
+      "attrs": {
+        "color": "green",
+        "label": "MODE"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnAway",
+      "top": 230,
+      "left": 740,
+      "attrs": {
+        "color": "yellow",
+        "label": "AWAY"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "mega:0",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "mega:1",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "oled:VCC",
+      "mega:5V",
+      "red",
+      []
+    ],
+    [
+      "oled:GND",
+      "mega:GND.1",
+      "black",
+      []
+    ],
+    [
+      "oled:SDA",
+      "mega:20",
+      "green",
+      []
+    ],
+    [
+      "oled:SCL",
+      "mega:21",
+      "blue",
+      []
+    ],
+    [
+      "neck:VCC",
+      "mega:5V",
+      "red",
+      []
+    ],
+    [
+      "neck:GND",
+      "mega:GND.1",
+      "black",
+      []
+    ],
+    [
+      "neck:SDA",
+      "mega:20",
+      "green",
+      []
+    ],
+    [
+      "neck:SCL",
+      "mega:21",
+      "blue",
+      []
+    ],
+    [
+      "neck:AD0",
+      "mega:GND.1",
+      "black",
+      []
+    ],
+    [
+      "loadL:VCC",
+      "mega:5V.1",
+      "red",
+      []
+    ],
+    [
+      "loadL:GND",
+      "mega:GND.2",
+      "black",
+      []
+    ],
+    [
+      "loadL:DT",
+      "mega:30",
+      "orange",
+      []
+    ],
+    [
+      "loadL:SCK",
+      "mega:31",
+      "purple",
+      []
+    ],
+    [
+      "loadR:VCC",
+      "mega:5V.1",
+      "red",
+      []
+    ],
+    [
+      "loadR:GND",
+      "mega:GND.2",
+      "black",
+      []
+    ],
+    [
+      "loadR:DT",
+      "mega:32",
+      "orange",
+      []
+    ],
+    [
+      "loadR:SCK",
+      "mega:33",
+      "purple",
+      []
+    ],
+    [
+      "sonar:VCC",
+      "mega:5V.2",
+      "red",
+      []
+    ],
+    [
+      "sonar:GND",
+      "mega:GND.3",
+      "black",
+      []
+    ],
+    [
+      "sonar:TRIG",
+      "mega:22",
+      "cyan",
+      []
+    ],
+    [
+      "sonar:ECHO",
+      "mega:23",
+      "magenta",
+      []
+    ],
+    [
+      "ir:2",
+      "mega:24",
+      "gray",
+      []
+    ],
+    [
+      "ir:1",
+      "mega:GND.3",
+      "black",
+      []
+    ],
+    [
+      "ir:3",
+      "mega:5V.2",
+      "red",
+      []
+    ],
+    [
+      "mega:25",
+      "ledRed:A",
+      "red",
+      []
+    ],
+    [
+      "ledRed:C",
+      "r1:1",
+      "black",
+      []
+    ],
+    [
+      "r1:2",
+      "mega:GND.4",
+      "black",
+      []
+    ],
+    [
+      "mega:26",
+      "ledYellow:A",
+      "gold",
+      []
+    ],
+    [
+      "ledYellow:C",
+      "r2:1",
+      "black",
+      []
+    ],
+    [
+      "r2:2",
+      "mega:GND.4",
+      "black",
+      []
+    ],
+    [
+      "mega:27",
+      "ledBlue:A",
+      "blue",
+      []
+    ],
+    [
+      "ledBlue:C",
+      "r3:1",
+      "black",
+      []
+    ],
+    [
+      "r3:2",
+      "mega:GND.4",
+      "black",
+      []
+    ],
+    [
+      "btnMode:1.l",
+      "mega:28",
+      "green",
+      []
+    ],
+    [
+      "btnMode:2.l",
+      "mega:GND.5",
+      "black",
+      []
+    ],
+    [
+      "btnAway:1.l",
+      "mega:29",
+      "yellow",
+      []
+    ],
+    [
+      "btnAway:2.l",
+      "mega:GND.5",
+      "black",
+      []
+    ]
+  ],
+  "dependencies": {}
+}

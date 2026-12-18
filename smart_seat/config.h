@@ -3,6 +3,18 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+// ---- Simulator switch ----
+// 0 = real hardware (default).
+// 1 = Wokwi simulator (https://wokwi.com). Wokwi cannot run the Nano and the
+//     Mega together, so in this mode the MPU6050 is wired straight to the
+//     Mega's I2C bus (pins 20/21, next to the OLED) and the Mega computes the
+//     neck angle itself with the same math as neck_nano.ino. The load cell
+//     factors are also set to match Wokwi's simulated 50 kg load cells.
+// The ready-to-paste copy in ../wokwi/mega/ already has this set to 1.
+#ifndef WOKWI_SIM
+#define WOKWI_SIM 0
+#endif
+
 // ---- Pin numbers (update all at once after wiring is final) ----
 const int PIN_ULTRASONIC_TRIG = 22;
 const int PIN_ULTRASONIC_ECHO = 23;
@@ -32,8 +44,14 @@ const unsigned long NECK_DATA_TIMEOUT_MS = 1000;    // no data this long => sens
 const float PRESENCE_WEIGHT_MIN_G = 20000;        // above this => person present
 const float LR_DIFF_LIMIT_G       = 5000;         // L/R difference above this => leaning
 const unsigned long LEAN_HOLD_MS  = 3000;
-const float LOADCELL_CAL_FACTOR_L = 1.0;
+#if WOKWI_SIM
+// Wokwi's "50kg" HX711 gives raw 0..21000 for 0..50 kg = 0.42 raw per gram.
+const float LOADCELL_CAL_FACTOR_L = 0.42;
+const float LOADCELL_CAL_FACTOR_R = 0.42;
+#else
+const float LOADCELL_CAL_FACTOR_L = 1.0;          // TODO: measure on the real load cells
 const float LOADCELL_CAL_FACTOR_R = 1.0;
+#endif
 
 // ---- Ultrasonic / IR ----
 const float ULTRASONIC_NEAR_CM = 50.0;

@@ -1,0 +1,95 @@
+# Running the Smart Seat in a simulator (Wokwi)
+
+[Wokwi](https://wokwi.com) is a free online Arduino simulator. It has every part
+we use: Mega 2560, Nano, HX711 load cells, MPU6050, HC-SR04 and the SSD1306 OLED.
+
+**One limit:** Wokwi cannot run two Arduino boards wired to each other. So for the
+simulator the MPU6050 is wired straight to the Mega (I2C pins 20/21, sharing the bus
+with the OLED, address 0x68 vs 0x3C), and the Mega computes the neck angle itself
+with the same math as `neck_nano.ino`. This is switched on by `WOKWI_SIM 1` in
+`config.h`. The real build (`WOKWI_SIM 0`, the default) is unchanged.
+
+```
+wokwi/
+  mega/        whole seat on the Mega (paste this into Wokwi)
+  nano/        the Nano sketch alone with the MPU6050 (check the "A:12.3" lines)
+  test-bench/  runs Mega + Nano TOGETHER on your PC (the part Wokwi can't do)
+  sync.sh      refreshes mega/ and nano/ from smart_seat/ and neck_nano/
+```
+
+## 1. Run the seat on wokwi.com (no install, no account needed to run)
+
+1. Open <https://wokwi.com/projects/new/arduino-mega>.
+2. **sketch.ino**: replace its text with `mega/sketch.ino`.
+3. **diagram.json**: replace its text with `mega/diagram.json`. All parts and wires appear.
+4. Add the other files: click the small arrow next to the file tabs, choose
+   **New file...**, give it the same name, paste the content. Do this for
+   `config.h`, `common.h`, `fayoz_parts.ino`, `loadcell.ino`, `neck_receiver.ino`,
+   `oled_timer.ino` and `libraries.txt` (the libraries file makes Wokwi install
+   HX711, Adafruit SSD1306 and Adafruit GFX).
+5. Press the green **Play** button. Sign in and **Save** if you want a link to share
+   with the team.
+
+If you change code in `smart_seat/`, run `bash wokwi/sync.sh` and paste again.
+
+### How to "use" the seat in the simulator
+
+Click a part while the simulation runs to get its sliders.
+
+| To test | Do this | Expected |
+|---|---|---|
+| Sit down | Left and right HX711: `load` about 35 kg and 33 kg (total > 20 kg) | Blue LED -> red LED, OLED "IN USE", focus counts up |
+| Lean | Left 45 kg, right 25 kg (difference > 5 kg) for 3 s | OLED "Sit STRAIGHT!(paused)", focus stops |
+| Bend neck | MPU6050: `accelZ` up to 1.0 (keep `accelX` 0.98) | neck ~35 deg; after 3 s "Fix NECK! (paused)" in laptop mode |
+| Book mode | Green **MODE** button | Same 35 deg is now OK (book limit is 45) |
+| Take a break | Yellow **AWAY** button | Yellow LED, "AWAY" screen with 30:00 countdown |
+| Come back | Set both loads to 0, then back to 35/33 | Red LED again, timers kept |
+| Leave | Both loads to 0 for 10 s | Blue LED, "SEAT AVAILABLE" |
+| IR sensor | Slide switch (left = obstacle) | `IR=1` in Serial Monitor (not used by the logic yet) |
+| Ultrasonic | HC-SR04 `distance` slider | `US=` value in Serial Monitor (not used yet) |
+
+The Serial Monitor prints a status line every second
+(`seat=0/1/2` = available/occupied/away, `posture=0..3` = good/neck/lean/unknown).
+
+Neck angle in the simulator: the sensor's X axis points up the neck, so
+angle = atan2(accelZ, accelX). `accelX 0.98, accelZ 0.17` is about 10 deg, which is
+`BASE_ANGLE_DEG`, so the start position reads ~0 deg (good posture).
+
+| accelZ (accelX = 0.98) | neck reading |
+|---|---|
+| 0.17 | ~0 deg (good) |
+| 0.70 | ~26 deg (OK in both modes) |
+| 1.00 | ~36 deg (bad in laptop mode, OK in book mode) |
+| 1.50 | ~47 deg (bad in both modes) |
+
+In the simulator the load cells use calibration factor 0.42 (Wokwi's 50 kg cell
+gives 21000 counts at 50 kg). The real factors are still a TODO.
+
+## 2. The Nano alone
+
+New project at <https://wokwi.com/projects/new/arduino-nano>, paste `nano/sketch.ino`
+and `nano/diagram.json`, press Play. The Serial Monitor shows the exact lines the
+Nano sends to the Mega (`A:-0.2` ...). Move the MPU6050 `accelZ` slider to see the angle change.
+
+## 3. Mega + Nano together (test bench)
+
+`test-bench/run.js` runs both compiled firmwares at once in
+[avr8js](https://github.com/wokwi/avr8js) (Wokwi's open-source AVR core), wires
+Nano TX to Mega RX1, emulates both HX711s, the MPU6050 and the OLED, plays a
+scripted scenario (sit, bend neck, book mode, lean, away, come back, leave) and
+prints the Serial output, LED changes and ASCII snapshots of the OLED.
+
+1. Build the hex files. In Arduino IDE: **Sketch > Export Compiled Binary** for
+   `smart_seat` (board Mega 2560) and `neck_nano` (board Nano). Or with arduino-cli:
+   `arduino-cli compile -b arduino:avr:mega smart_seat --output-dir build/mega`.
+2. `cd wokwi/test-bench && npm install`
+3. Both boards, real build:
+   `node run.js dual ../../build/mega/smart_seat.ino.hex ../../build/nano/neck_nano.ino.hex`
+4. Mega alone with `WOKWI_SIM=1`: `node run.js sim <that hex>`
+
+## Using Wokwi in VS Code instead
+
+Each folder has a `wokwi.toml`. Install the "Wokwi Simulator" extension, compile
+the folder's `sketch.ino` with output in `build/` (e.g.
+`arduino-cli compile -b arduino:avr:mega wokwi/mega --output-dir wokwi/mega/build`),
+then run **Wokwi: Start Simulator**.

@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "author": "Smart Seat team",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-arduino-nano",
+      "id": "nano",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-mpu6050",
+      "id": "neck",
+      "top": -140,
+      "left": 40,
+      "attrs": {
+        "accelX": "0.98",
+        "accelY": "0",
+        "accelZ": "0.17"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "nano:1",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "nano:0",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "neck:VCC",
+      "nano:5V",
+      "red",
+      []
+    ],
+    [
+      "neck:GND",
+      "nano:GND.1",
+      "black",
+      []
+    ],
+    [
+      "neck:SDA",
+      "nano:A4",
+      "green",
+      []
+    ],
+    [
+      "neck:SCL",
+      "nano:A5",
+      "blue",
+      []
+    ],
+    [
+      "neck:AD0",
+      "nano:GND.1",
+      "black",
+      []
+    ]
+  ],
+  "dependencies": {}
+}

@@ -1,0 +1,12 @@
+{
+  "name": "smart-seat-test-bench",
+  "private": true,
+  "description": "Runs the compiled Mega + Nano firmware together in avr8js (Wokwi's open-source AVR core)",
+  "scripts": {
+    "sim": "node run.js sim",
+    "dual": "node run.js dual"
+  },
+  "dependencies": {
+    "avr8js": "^0.21.1"
+  }
+}
