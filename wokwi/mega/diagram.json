@@ -147,13 +147,13 @@
   ],
   "connections": [
     [
-      "mega:0",
+      "mega:1",
       "$serialMonitor:RX",
       "",
       []
     ],
     [
-      "mega:1",
+      "mega:0",
       "$serialMonitor:TX",
       "",
       []

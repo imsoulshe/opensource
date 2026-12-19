@@ -1086,7 +1086,7 @@ static void drawAvailableScreen() {
 static void drawOccupiedScreen() {
   char buf[12];
 
-  drawTitleBar(F("IN USE"));
+  drawTitleBar(useMode == MODE_BOOK ? F("IN USE  [BOOK]") : F("IN USE  [LAPTOP]"));
 
   // Seat remaining time
   oled.setTextSize(1);
